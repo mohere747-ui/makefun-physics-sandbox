@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skyline Breaker - Physics Sandbox</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a0e1a;font-family:Consolas,"DejaVu Sans Mono",monospace;color:#e8eef8}
+  #game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #bar{position:fixed;left:18px;top:118px;width:196px;background:rgba(10,16,30,.88);border:2px solid #4de2d0;border-radius:10px;padding:12px;box-shadow:0 8px 30px #0008}
+  #bar h2{margin:0 0 8px;font-size:19px;color:#4de2d0;letter-spacing:1px}
+  .tool{display:block;width:100%;margin:4px 0;padding:8px 10px;text-align:left;font:600 15px Consolas,monospace;color:#dbe7f5;background:#182338;border:1px solid #3b5573;border-radius:6px;cursor:pointer}
+  .tool:hover{background:#26425e;border-color:#4de2d0}
+  .tool b{color:#ffc857}
+  .mode{display:inline-block;width:47%;margin:6px 2px 0 0;padding:8px 0;text-align:center;font:700 15px Consolas,monospace;color:#08131d;background:#4de2d0;border:0;border-radius:6px;cursor:pointer}
+  .mode.run{background:#ff8a5c}.mode.reset{background:#8fa6b8}
+  #challenge{position:fixed;right:18px;top:118px;width:220px;background:rgba(10,16,30,.88);border:2px solid #ff8a5c;border-radius:10px;padding:12px}
+  #challenge h2{margin:0 0 8px;font-size:19px;color:#ff8a5c}
+  #challenge p{margin:6px 0;font-size:14px;line-height:1.45;color:#c6d4e6}
+  #status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Skyline Breaker physics sandbox: place parts, run the simulation, watch your construction collapse"></canvas>
+<div id="bar">
+  <h2>BUILD PARTS</h2>
+  <button class="tool" data-part="wood"><b>1</b> WOOD BEAM</button>
+  <button class="tool" data-part="steel"><b>2</b> STEEL GIRDER</button>
+  <button class="tool" data-part="stone"><b>3</b> STONE BLOCK</button>
+  <button class="tool" data-part="wheel"><b>4</b> WHEEL</button>
+  <button class="tool" data-part="spring"><b>5</b> SPRING PLATE</button>
+  <button class="tool" data-part="balloon"><b>6</b> LIFT BALLOON</button>
+  <button class="tool" data-part="bomb"><b>7</b> BOMB</button>
+  <button class="mode run" id="runBtn">RUN</button>
+  <button class="mode reset" id="resetBtn">RESET</button>
+</div>
+<div id="challenge">
+  <h2>CHALLENGE</h2>
+  <p id="goalText">Build a tower. Run the sim. Survive the wrecking ball and reach 14 m.</p>
+  <p id="hintText">Click to place - R rotates - Del removes last part</p>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script src="./vendor/matter.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
