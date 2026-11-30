@@ -1,238 +1,404 @@
-// Canvas renderer: textured materials, force effects, particles, HUD and big scene labels.
-import { W, H, GROUND, PLATFORM, PARTS } from './config.js';
-import { metrics } from './world.js';
+import { W, H, GROUND, PLATFORM, PARTS, makeRng } from './config.js';
 
-function box(ctx, x, y, w, h, r) {
+const starRng = makeRng(20261129);
+const STARS = [];
+for (let i = 0; i < 120; i++) {
+  STARS.push({
+    x: starRng() * W, y: starRng() * 470,
+    r: 0.5 + starRng() * 1.7, a: 0.28 + starRng() * 0.7
+  });
+}
+
+const cityRng = makeRng(5150);
+const CITY = [];
+let cx = -20;
+while (cx < W + 20) {
+  const bw = 42 + cityRng() * 68;
+  const bh = 90 + cityRng() * 190;
+  const lights = [];
+  for (let wy = 14; wy < bh - 8; wy += 18) {
+    for (let wx = 9; wx < bw - 8; wx += 16) {
+      if (cityRng() < 0.45) lights.push({ x: wx, y: wy, warm: cityRng() < 0.7 });
+    }
+  }
+  CITY.push({ x: cx, w: bw, h: bh, lights });
+  cx += bw + 5;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
   ctx.closePath();
 }
 
-function backdrop(ctx, t) {
-  const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#0b1430');
-  sky.addColorStop(0.55, '#1a2c4d');
-  sky.addColorStop(1, '#2a4259');
-  ctx.fillStyle = sky;
-  ctx.fillRect(-40, -40, W + 80, H + 80);
-  ctx.fillStyle = '#dbe8ff';
-  for (let i = 0; i < 34; i++) {
-    const x = (i * 197 + 63) % W, y = (i * 89 + 31) % 340;
-    ctx.globalAlpha = 0.25 + ((i * 37) % 50) / 100;
-    ctx.fillRect(x, y, 2, 2);
-  }
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = '#16233a';
-  for (let i = 0; i < 16; i++) {
-    const x = i * 86 - 20, h = 60 + (i * 53) % 150;
-    ctx.fillRect(x, GROUND - h, 62, h);
-    ctx.fillStyle = '#22334d';
-    for (let k = 0; k < 4; k++) ctx.fillRect(x + 10, GROUND - h + 14 + k * 28, 8, 8);
-    ctx.fillStyle = '#16233a';
-  }
-  const moonX = 1080, moonY = 118;
-  const glow = ctx.createRadialGradient(moonX, moonY, 8, moonX, moonY, 92);
-  glow.addColorStop(0, 'rgba(220,236,255,.55)');
-  glow.addColorStop(1, 'rgba(220,236,255,0)');
-  ctx.fillStyle = glow;
-  ctx.beginPath(); ctx.arc(moonX, moonY, 92, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#e7f0ff';
-  ctx.beginPath(); ctx.arc(moonX, moonY, 30, 0, Math.PI * 2); ctx.fill();
+function setText(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = value;
 }
 
-function drawGround(ctx) {
-  ctx.fillStyle = '#1b2430';
-  ctx.fillRect(0, GROUND, W, H - GROUND);
-  ctx.fillStyle = '#2a3646';
-  ctx.fillRect(0, GROUND, W, 7);
-  ctx.strokeStyle = '#33445b';
-  ctx.lineWidth = 2;
-  for (let x = 0; x < W; x += 64) {
-    ctx.beginPath(); ctx.moveTo(x, GROUND + 22); ctx.lineTo(x + 26, GROUND + 22); ctx.stroke();
-  }
-  const px = PLATFORM.x;
-  ctx.fillStyle = '#48596e';
-  box(ctx, px, PLATFORM.y, PLATFORM.w, PLATFORM.h, 3); ctx.fill();
-  ctx.fillStyle = '#ffc857';
-  ctx.fillRect(px + 6, PLATFORM.y - 4, PLATFORM.w - 12, 4);
-  ctx.fillStyle = '#2b394a';
-  ctx.fillRect(px + 34, PLATFORM.y + PLATFORM.h, 18, 36);
-  ctx.fillRect(px + PLATFORM.w - 52, PLATFORM.y + PLATFORM.h, 18, 36);
-}
+function drawSky(ctx) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#060b20');
+  g.addColorStop(0.5, '#0d1a37');
+  g.addColorStop(1, '#17304d');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
 
-function drawBody(ctx, b) {
-  const t = b.skyline.type, spec = PARTS[t], p = b.position;
   ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.rotate(b.angle);
-  if (spec.shape === 'circle') {
-    const r = spec.r;
-    ctx.fillStyle = spec.fill;
-    ctx.strokeStyle = spec.edge;
-    ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    if (t === 'wheel') {
-      ctx.strokeStyle = '#7d8b9c'; ctx.lineWidth = 3;
-      for (let i = 0; i < 6; i++) {
-        const a = (i * Math.PI) / 3;
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * (r - 5), Math.sin(a) * (r - 5)); ctx.stroke();
-      }
-      ctx.fillStyle = '#c4d0de';
-      ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
-    } else if (t === 'balloon') {
-      ctx.fillStyle = 'rgba(255,255,255,.55)';
-      ctx.beginPath(); ctx.ellipse(-8, -9, 6, 9, -0.5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#e4eaf4'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(0, r); ctx.lineTo(0, r + 34); ctx.stroke();
-    } else {
-      ctx.fillStyle = '#ffcf6a';
-      ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#2b1a12'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(0, -r); ctx.quadraticCurveTo(10, -r - 16, 16, -r - 12); ctx.stroke();
+  for (const s of STARS) {
+    ctx.globalAlpha = s.a;
+    ctx.fillStyle = '#e6f7ff';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawMoon(ctx) {
+  const mx = 1080, my = 108, mr = 46;
+  const glow = ctx.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 3.2);
+  glow.addColorStop(0, 'rgba(180,225,255,.30)');
+  glow.addColorStop(1, 'rgba(180,225,255,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(mx, my, mr * 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#e8f2ff';
+  ctx.beginPath();
+  ctx.arc(mx, my, mr, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(150,180,215,.35)';
+  ctx.beginPath(); ctx.arc(mx - 13, my - 9, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(mx + 12, my + 6, 11, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(mx - 4, my + 20, 5, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawCity(ctx) {
+  const base = GROUND + 2;
+  for (let layer = 0; layer < 2; layer++) {
+    ctx.fillStyle = layer === 0 ? '#0c1830' : '#101f39';
+    for (let i = 0; i < CITY.length; i++) {
+      const b = CITY[i];
+      if (i % 2 !== layer) continue;
+      const top = base - b.h * (layer === 0 ? 1 : 0.78);
+      ctx.fillRect(b.x, top, b.w, base - top);
+      ctx.fillStyle = 'rgba(120,160,205,.07)';
+      ctx.fillRect(b.x, top, b.w, 3);
+      ctx.fillStyle = layer === 0 ? '#0c1830' : '#101f39';
     }
-  } else {
-    const w = spec.w, h = spec.h;
-    ctx.fillStyle = spec.fill;
-    ctx.strokeStyle = spec.edge;
-    ctx.lineWidth = 3;
-    box(ctx, -w / 2, -h / 2, w, h, 3); ctx.fill(); ctx.stroke();
-    if (t === 'wood') {
-      ctx.strokeStyle = 'rgba(80,46,18,.5)'; ctx.lineWidth = 1;
-      for (let i = 1; i < 4; i++) {
-        ctx.beginPath(); ctx.moveTo(-w / 2 + 5, -h / 2 + (i * h) / 4);
-        ctx.lineTo(w / 2 - 5, -h / 2 + (i * h) / 4); ctx.stroke();
-      }
-    } else if (t === 'steel') {
-      ctx.fillStyle = '#d6e4f0';
-      for (let i = 0; i < 5; i++) {
-        ctx.beginPath(); ctx.arc(-w / 2 + 16 + i * 36, 0, 2.5, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(-w / 2 + 4, -h / 2 + 3); ctx.lineTo(w / 2 - 4, -h / 2 + 3); ctx.stroke();
-    } else if (t === 'stone') {
-      ctx.fillStyle = 'rgba(40,44,38,.35)';
-      for (let i = 0; i < 8; i++) {
-        const x = -w / 2 + 8 + ((i * 17) % (w - 16));
-        const y = -h / 2 + 8 + ((i * 29) % (h - 16));
-        ctx.fillRect(x, y, 4, 3);
-      }
-      ctx.strokeStyle = 'rgba(255,255,255,.18)';
-      ctx.beginPath(); ctx.moveTo(-w / 2 + 5, -h / 2 + 5); ctx.lineTo(w / 2 - 8, -h / 2 + 5); ctx.stroke();
-    } else if (t === 'spring') {
-      ctx.strokeStyle = '#8d6d13'; ctx.lineWidth = 2;
-      for (let i = 0; i < 7; i++) {
-        ctx.beginPath(); ctx.moveTo(-w / 2 + 6 + i * 11, -h / 2);
-        ctx.lineTo(-w / 2 + 12 + i * 11, h / 2); ctx.stroke();
-      }
+  }
+  ctx.save();
+  for (let i = 1; i < CITY.length; i += 2) {
+    const b = CITY[i];
+    const top = base - b.h * 0.78;
+    for (const l of b.lights) {
+      if (top + l.y > base - 6) continue;
+      ctx.fillStyle = l.warm ? 'rgba(255,196,110,.62)' : 'rgba(110,226,255,.5)';
+      ctx.fillRect(b.x + l.x, top + l.y, 4, 6);
     }
   }
   ctx.restore();
 }
 
-function drawLink(ctx, c) {
-  const a = c.bodyA ? c.bodyA.position : c.pointA;
-  const b = c.bodyB ? c.bodyB.position : c.pointB;
-  const pa = c.bodyA ? { x: a.x + c.pointA.x, y: a.y + c.pointA.y } : a;
-  const pb = c.bodyB ? { x: b.x + c.pointB.x, y: b.y + c.pointB.y } : b;
-  const far = Math.hypot(pb.x - pa.x, pb.y - pa.y) > 70;
-  ctx.strokeStyle = far ? '#b9c6d6' : '#5a6d86';
-  ctx.lineWidth = far ? 5 : 3;
-  ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
-  if (!far) {
-    ctx.fillStyle = '#ffc857';
-    ctx.beginPath(); ctx.arc(pb.x, pb.y, 3, 0, Math.PI * 2); ctx.fill();
+function drawPlatform(ctx) {
+  const px = PLATFORM.x - PLATFORM.w / 2;
+  const py = PLATFORM.y - PLATFORM.h / 2;
+  ctx.fillStyle = 'rgba(0,0,0,.35)';
+  ctx.fillRect(px - 6, py + PLATFORM.h, PLATFORM.w + 12, 16);
+  ctx.fillStyle = '#263951';
+  ctx.fillRect(px, py, PLATFORM.w, PLATFORM.h);
+  ctx.fillStyle = '#162437';
+  ctx.fillRect(px, py + PLATFORM.h * 0.5, PLATFORM.w, PLATFORM.h * 0.5);
+  ctx.fillStyle = '#22d3ee';
+  ctx.fillRect(px, py - 2, PLATFORM.w, 3);
+  ctx.fillStyle = 'rgba(34,211,238,.28)';
+  ctx.fillRect(px, py - 6, PLATFORM.w, 4);
+  ctx.strokeStyle = 'rgba(150,190,225,.35)';
+  ctx.lineWidth = 2;
+  for (let x = px + 24; x < px + PLATFORM.w; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, py + 4);
+    ctx.lineTo(x, py + PLATFORM.h - 4);
+    ctx.stroke();
   }
+  ctx.fillStyle = '#0d1728';
+  ctx.fillRect(0, GROUND + 95, W, 60);
 }
 
-function drawArrow(ctx, b) {
-  const v = b.velocity, sp = Math.hypot(v.x, v.y);
-  const k = Math.min(46, sp * 4);
-  const x = b.position.x, y = b.position.y;
-  const dx = (v.x / sp) * k, dy = (v.y / sp) * k;
-  ctx.strokeStyle = 'rgba(255,180,110,.8)';
+function drawTarget(ctx, target) {
+  ctx.save();
+  ctx.translate(target.x, target.y);
+  const pulse = ctx.createRadialGradient(0, 0, 4, 0, 0, 74);
+  pulse.addColorStop(0, 'rgba(255,182,72,.28)');
+  pulse.addColorStop(1, 'rgba(255,182,72,0)');
+  ctx.fillStyle = pulse;
+  ctx.beginPath(); ctx.arc(0, 0, 74, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,190,90,.85)';
   ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, 52, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, 32, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath();
-  ctx.arc(x + dx, y + dy, 4, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,180,110,.9)'; ctx.fill();
+  ctx.moveTo(-62, 0); ctx.lineTo(-40, 0);
+  ctx.moveTo(40, 0); ctx.lineTo(62, 0);
+  ctx.moveTo(0, -62); ctx.lineTo(0, -40);
+  ctx.moveTo(0, 40); ctx.lineTo(0, 62);
+  ctx.stroke();
+  ctx.fillStyle = '#ffb648';
+  ctx.font = '11px ui-monospace,Menlo,Consolas,monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('TARGET', 0, 88);
+  ctx.restore();
 }
 
-function hud(ctx, m, state, label) {
-  ctx.fillStyle = '#eaf4ff';
-  ctx.font = 'bold 46px Consolas, monospace';
-  ctx.fillText('SKYLINE BREAKER', 28, 60);
-  ctx.fillStyle = '#4de2d0';
-  ctx.font = 'bold 19px Consolas, monospace';
-  ctx.fillText('PHYSICS SANDBOX  /  BUILD - BREAK - IMPROVE', 30, 92);
-  if (label) {
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 50px Consolas, monospace';
-    ctx.fillStyle = '#ff8a5c';
-    ctx.fillText(label, W / 2, 160);
-    ctx.textAlign = 'left';
+function drawRectPart(ctx, m, ghost) {
+  const w = m.size.w, h = m.size.h;
+  ctx.fillStyle = m.fill;
+  roundRect(ctx, -w / 2, -h / 2, w, h, 4);
+  ctx.fill();
+  ctx.strokeStyle = m.edge;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.save();
+  roundRect(ctx, -w / 2, -h / 2, w, h, 4);
+  ctx.clip();
+  if (m.detail === 'wood') {
+    ctx.strokeStyle = 'rgba(255,226,180,.34)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 3; i++) {
+      const yy = -h / 2 + (h * i) / 4;
+      ctx.beginPath(); ctx.moveTo(-w / 2 + 5, yy); ctx.lineTo(w / 2 - 5, yy); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(60,30,10,.22)';
+    ctx.fillRect(-w / 2, h / 2 - 4, w, 4);
+  } else if (m.detail === 'steel') {
+    ctx.strokeStyle = 'rgba(220,240,255,.42)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-w / 2 + 6, -h / 2 + 3); ctx.lineTo(w / 2 - 6, h / 2 - 3);
+    ctx.moveTo(-w / 2 + 6, h / 2 - 3); ctx.lineTo(w / 2 - 6, -h / 2 + 3);
+    ctx.stroke();
+    ctx.fillStyle = m.edge;
+    for (const x of [-w / 2 + 8, w / 2 - 8]) {
+      ctx.beginPath(); ctx.arc(x, 0, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (m.detail === 'stone') {
+    ctx.fillStyle = 'rgba(255,255,255,.13)';
+    for (let i = 0; i < 9; i++) {
+      const px = -w / 2 + 8 + ((i * 17) % (w - 16));
+      const py = -h / 2 + 8 + ((i * 23) % (h - 16));
+      ctx.fillRect(px, py, 4, 3);
+    }
+    ctx.strokeStyle = 'rgba(20,28,38,.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-w / 2 + 6, h / 2 - 12); ctx.lineTo(-4, 2); ctx.lineTo(w / 2 - 10, 8);
+    ctx.stroke();
+  } else if (m.detail === 'spring') {
+    ctx.strokeStyle = '#fff0b4';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    const steps = 9;
+    for (let i = 0; i <= steps; i++) {
+      const x = -w / 2 + 6 + ((w - 12) * i) / steps;
+      const y = i % 2 === 0 ? -h / 2 + 3 : h / 2 - 3;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
   }
-  ctx.fillStyle = 'rgba(8,14,26,.86)';
-  ctx.fillRect(0, H - 68, W, 68);
-  const items = [
-    ['HEIGHT', m.height.toFixed(1) + ' m'],
-    ['INTEGRITY', Math.round(m.integrity) + '%'],
-    ['IMPACT', Math.round(m.impact) + ' N'],
-    ['PARTS', String(m.parts)],
-  ];
-  for (let i = 0; i < items.length; i++) {
-    const x = 40 + i * 300;
-    ctx.font = 'bold 16px Consolas, monospace';
-    ctx.fillStyle = '#86a2bd';
-    ctx.fillText(items[i][0], x, H - 42);
-    ctx.font = 'bold 28px Consolas, monospace';
-    ctx.fillStyle = '#ffc857';
-    ctx.fillText(items[i][1], x, H - 12);
+  ctx.restore();
+  if (ghost) {
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = 'rgba(255,255,255,.8)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, -w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 6);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
+}
+
+function drawCirclePart(ctx, m) {
+  const r = m.size.r;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = m.fill; ctx.fill();
+  ctx.strokeStyle = m.edge; ctx.lineWidth = 2; ctx.stroke();
+
+  if (m.detail === 'wheel') {
+    ctx.strokeStyle = 'rgba(190,215,240,.75)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, r - 6, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+      ctx.lineTo(Math.cos(a) * (r - 8), Math.sin(a) * (r - 8));
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#c7d8eb';
+    ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2c3440';
+    ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill();
+  } else if (m.detail === 'balloon') {
+    ctx.fillStyle = 'rgba(255,255,255,.42)';
+    ctx.beginPath(); ctx.ellipse(-r * 0.33, -r * 0.38, r * 0.22, r * 0.34, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = m.fill;
+    ctx.beginPath();
+    ctx.moveTo(-6, r - 2); ctx.lineTo(6, r - 2); ctx.lineTo(0, r + 8); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,215,235,.8)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, r + 8); ctx.quadraticCurveTo(10, r + 26, -4, r + 44);
+    ctx.stroke();
+  } else if (m.detail === 'bomb') {
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.beginPath(); ctx.arc(-r * 0.35, -r * 0.35, r * 0.22, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffcf8a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.quadraticCurveTo(10, -r - 14, 2, -r - 20);
+    ctx.stroke();
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath(); ctx.arc(2, -r - 21, 4, 0, Math.PI * 2); ctx.fill();
+  } else if (m.detail === 'wreckingBall') {
+    ctx.strokeStyle = 'rgba(30,40,55,.6)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 8, Math.sin(a) * 8);
+      ctx.lineTo(Math.cos(a) * (r - 4), Math.sin(a) * (r - 4));
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(240,248,255,.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, r - 3, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#eef4ff';
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * (r - 3), Math.sin(a) * (r - 3), 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,.25)';
+    ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.35, r * 0.25, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawPart(ctx, body, ghost) {
+  const m = body.gamePart;
+  if (!m) return;
+  ctx.save();
+  ctx.translate(body.position.x, body.position.y);
+  ctx.rotate(body.angle || 0);
+  ctx.globalAlpha = ghost ? 0.5 : 1;
+  if (m.shape === 'rect') drawRectPart(ctx, m, ghost);
+  else drawCirclePart(ctx, m);
+  ctx.restore();
+}
+
+function drawEffects(state, ctx) {
+  ctx.save();
+  for (const b of state.parts) {
+    const speed = Math.hypot(b.velocity.x, b.velocity.y);
+    if (speed < 2.2) continue;
+    const nx = b.velocity.x / speed, ny = b.velocity.y / speed;
+    ctx.strokeStyle = 'rgba(140,225,255,.24)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(b.position.x - nx * 6, b.position.y - ny * 6);
+    ctx.lineTo(b.position.x - nx * (10 + speed * 2), b.position.y - ny * (10 + speed * 2));
+    ctx.stroke();
+  }
+
+  if (state.peakImpact > 6 && state.ball) {
+    const ox = state.ball.position.x, oy = state.ball.position.y;
+    const count = 12;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + state.peakImpact * 0.05;
+      const len = 12 + (state.peakImpact % 18);
+      ctx.strokeStyle = i % 2 ? 'rgba(255,190,90,.85)' : 'rgba(255,245,200,.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ox + Math.cos(a) * 30, oy + Math.sin(a) * 30);
+      ctx.lineTo(ox + Math.cos(a) * (30 + len), oy + Math.sin(a) * (30 + len));
+      ctx.stroke();
+    }
+  }
+
+  ctx.fillStyle = 'rgba(190,205,220,.10)';
+  for (let i = 0; i < 10; i++) {
+    const px = PLATFORM.x - PLATFORM.w / 2 + ((i * 47) % PLATFORM.w);
+    const r = 12 + (i % 4) * 7;
+    ctx.beginPath();
+    ctx.arc(px, GROUND - 4 - (i % 3) * 6, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawBanner(ctx, label) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  roundRect(ctx, W / 2 - 340, 26, 680, 68, 10);
+  ctx.fillStyle = 'rgba(6,12,28,.78)';
+  ctx.fill();
+  ctx.strokeStyle = '#ffb648';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#ffcf6b';
+  ctx.font = 'bold 33px ui-monospace,Menlo,Consolas,monospace';
+  ctx.fillText(label, W / 2, 61);
+  ctx.fillStyle = 'rgba(255,182,72,.45)';
+  ctx.fillRect(W / 2 - 250, 99, 500, 2);
+  ctx.restore();
 }
 
 export function draw(state, ctx, label) {
-  const m = metrics(state);
-  ctx.save();
-  if (state.shake > 0.3) {
-    ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+  drawSky(ctx);
+  drawMoon(ctx);
+  drawCity(ctx);
+  drawPlatform(ctx);
+  if (state.target) drawTarget(ctx, state.target);
+
+  for (const b of state.parts) drawPart(ctx, b, false);
+
+  if (state.ball && state.cable) {
+    ctx.strokeStyle = 'rgba(190,212,235,.85)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(state.anchor.x, state.anchor.y);
+    ctx.lineTo(state.ball.position.x, state.ball.position.y);
+    ctx.stroke();
+    ctx.fillStyle = '#ffb648';
+    ctx.beginPath(); ctx.arc(state.anchor.x, state.anchor.y, 7, 0, Math.PI * 2); ctx.fill();
+    drawPart(ctx, state.ball, false);
   }
-  backdrop(ctx, state.time);
-  drawGround(ctx);
-  for (const c of state.links) drawLink(ctx, c);
-  for (const b of state.parts) drawBody(ctx, b);
-  if (state.ball) {
-    const b = state.ball;
-    ctx.fillStyle = '#aab8c9';
-    ctx.strokeStyle = '#536478';
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(b.position.x, b.position.y, 42, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,.35)';
-    ctx.beginPath(); ctx.arc(b.position.x - 12, b.position.y - 13, 10, 0, Math.PI * 2); ctx.fill();
+
+  if (state.running) drawEffects(state, ctx);
+
+  if (state.ghost && PARTS[state.ghost.type]) {
+    const def = PARTS[state.ghost.type];
+    const fake = {
+      position: state.ghost, angle: state.ghost.angle || 0,
+      gamePart: { shape: def.shape, size: def.size, fill: def.fill, edge: def.edge, detail: def.detail }
+    };
+    drawPart(ctx, fake, true);
   }
-  if (state.scene === 'launch') {
-    ctx.fillStyle = '#ff8a5c';
-    ctx.fillRect(1000, 406, 20, 94);
-    ctx.fillStyle = '#ffe6b0';
-    ctx.font = 'bold 20px Consolas, monospace';
-    ctx.fillText('TARGET', 952, 392);
-  }
-  for (const p of state.particles) {
-    ctx.globalAlpha = Math.max(0, p.life);
-    ctx.fillStyle = p.kind === 'spark' ? '#ffd27a' : '#c9d5e2';
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  for (const b of state.parts) {
-    if (!b.isStatic && Math.hypot(b.velocity.x, b.velocity.y) > 5) drawArrow(ctx, b);
-  }
-  if (state.flash > 0) {
-    ctx.fillStyle = 'rgba(255,228,170,' + (state.flash * 0.42) + ')';
-    ctx.fillRect(-40, -40, W + 80, H + 80);
-  }
-  ctx.restore();
-  hud(ctx, m, state, label);
+
+  if (label) drawBanner(ctx, label);
+
+  setText('heightV', state.stats.height.toFixed(1));
+  setText('integrityV', String(state.stats.integrity));
+  setText('impactV', String(state.stats.impact));
+  setText('partsV', String(state.stats.parts));
 }

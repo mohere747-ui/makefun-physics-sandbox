@@ -3,44 +3,134 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Skyline Breaker - Physics Sandbox</title>
+<title>SKYLINE BREAKER — Physics Sandbox</title>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#0a0e1a;font-family:Consolas,"DejaVu Sans Mono",monospace;color:#e8eef8}
-  #game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-  #bar{position:fixed;left:18px;top:118px;width:196px;background:rgba(10,16,30,.88);border:2px solid #4de2d0;border-radius:10px;padding:12px;box-shadow:0 8px 30px #0008}
-  #bar h2{margin:0 0 8px;font-size:19px;color:#4de2d0;letter-spacing:1px}
-  .tool{display:block;width:100%;margin:4px 0;padding:8px 10px;text-align:left;font:600 15px Consolas,monospace;color:#dbe7f5;background:#182338;border:1px solid #3b5573;border-radius:6px;cursor:pointer}
-  .tool:hover{background:#26425e;border-color:#4de2d0}
-  .tool b{color:#ffc857}
-  .mode{display:inline-block;width:47%;margin:6px 2px 0 0;padding:8px 0;text-align:center;font:700 15px Consolas,monospace;color:#08131d;background:#4de2d0;border:0;border-radius:6px;cursor:pointer}
-  .mode.run{background:#ff8a5c}.mode.reset{background:#8fa6b8}
-  #challenge{position:fixed;right:18px;top:118px;width:220px;background:rgba(10,16,30,.88);border:2px solid #ff8a5c;border-radius:10px;padding:12px}
-  #challenge h2{margin:0 0 8px;font-size:19px;color:#ff8a5c}
-  #challenge p{margin:6px 0;font-size:14px;line-height:1.45;color:#c6d4e6}
-  #status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  :root{
+    --cyan:#22d3ee;
+    --amber:#ffb648;
+    --ink:#060c1c;
+    --line:rgba(34,211,238,.34);
+    --panel:rgba(8,16,34,.86);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;background:var(--ink);overflow:hidden;}
+  body{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    color:#dce9ff;
+    -webkit-font-smoothing:antialiased;
+  }
+  #game{display:block;width:100vw;height:100vh;}
+  .panel{
+    position:fixed;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:14px;
+    box-shadow:0 8px 28px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.03);
+    backdrop-filter:blur(6px);
+    user-select:none;
+  }
+  .eyebrow{font-size:10px;letter-spacing:.22em;color:var(--cyan);text-transform:uppercase;}
+  #brand{top:16px;left:16px;width:252px;}
+  #brand h1{
+    margin:6px 0 2px;
+    font-size:26px;
+    line-height:1;
+    letter-spacing:.08em;
+    color:#fff;
+    text-shadow:0 0 18px rgba(34,211,238,.45);
+  }
+  #brand .sub{font-size:9.5px;letter-spacing:.12em;color:var(--amber);}
+  #tools{top:150px;left:16px;width:252px;}
+  #tools .eyebrow{margin-bottom:10px;display:block;}
+  .tool{
+    display:flex;align-items:center;gap:9px;
+    width:100%;margin:0 0 6px;padding:7px 9px;
+    font:inherit;font-size:12px;text-align:left;
+    color:#cfe0f7;background:rgba(18,32,56,.8);
+    border:1px solid rgba(120,160,200,.22);border-radius:6px;
+    cursor:pointer;transition:background .12s,border-color .12s,transform .08s;
+  }
+  .tool:hover{background:rgba(28,48,78,.95);border-color:var(--cyan);}
+  .tool:active{transform:translateY(1px);}
+  .tool.active{border-color:var(--amber);background:rgba(70,50,20,.75);color:#ffdca3;}
+  .tool .num{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:20px;height:20px;flex:0 0 20px;
+    border-radius:4px;background:rgba(34,211,238,.16);color:var(--cyan);font-size:11px;
+  }
+  .tool.active .num{background:rgba(255,182,72,.22);color:var(--amber);}
+  .actions{display:flex;gap:8px;margin-top:12px;}
+  .actions button{
+    flex:1;font:inherit;font-size:13px;font-weight:bold;letter-spacing:.1em;
+    padding:10px 0;border-radius:6px;border:1px solid transparent;cursor:pointer;
+  }
+  #runBtn{background:var(--amber);color:#14203a;border-color:#ffd18a;}
+  #runBtn:hover{background:#ffc56b;}
+  #resetBtn{background:#55647a;color:#eaf2ff;border-color:#8ea3bd;}
+  #resetBtn:hover{background:#6b7b93;}
+  #challenge{top:16px;right:16px;width:306px;}
+  #challenge h2{margin:6px 0 8px;font-size:14px;letter-spacing:.14em;color:var(--amber);}
+  #challenge p{margin:0 0 10px;font-size:12px;line-height:1.55;color:#d7e6ff;}
+  #challenge .hint{font-size:10.5px;line-height:1.7;color:#9fb6d4;}
+  #challenge .hint b{color:var(--cyan);font-weight:normal;}
+  #hud{
+    left:16px;right:16px;bottom:14px;
+    display:flex;align-items:stretch;gap:0;padding:0;
+    overflow:hidden;
+  }
+  .readout{flex:1;padding:11px 16px;border-right:1px solid rgba(120,160,200,.18);}
+  .readout:last-child{border-right:0;}
+  .readout .k{font-size:9.5px;letter-spacing:.2em;color:var(--cyan);}
+  .readout .v{font-size:20px;line-height:1.25;margin-top:3px;color:#fff;}
+  .readout .v small{font-size:11px;color:#9fb6d4;}
+  #brand .bar{height:2px;margin-top:9px;background:linear-gradient(90deg,var(--cyan),var(--amber),transparent);}
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Skyline Breaker physics sandbox: place parts, run the simulation, watch your construction collapse"></canvas>
-<div id="bar">
-  <h2>BUILD PARTS</h2>
-  <button class="tool" data-part="wood"><b>1</b> WOOD BEAM</button>
-  <button class="tool" data-part="steel"><b>2</b> STEEL GIRDER</button>
-  <button class="tool" data-part="stone"><b>3</b> STONE BLOCK</button>
-  <button class="tool" data-part="wheel"><b>4</b> WHEEL</button>
-  <button class="tool" data-part="spring"><b>5</b> SPRING PLATE</button>
-  <button class="tool" data-part="balloon"><b>6</b> LIFT BALLOON</button>
-  <button class="tool" data-part="bomb"><b>7</b> BOMB</button>
-  <button class="mode run" id="runBtn">RUN</button>
-  <button class="mode reset" id="resetBtn">RESET</button>
+<canvas id="game"></canvas>
+
+<div id="brand" class="panel">
+  <span class="eyebrow">Night-shift engineering</span>
+  <h1>SKYLINE BREAKER</h1>
+  <div class="sub">PHYSICS SANDBOX / BUILD - BREAK - IMPROVE</div>
+  <div class="bar"></div>
 </div>
-<div id="challenge">
-  <h2>CHALLENGE</h2>
-  <p id="goalText">Build a tower. Run the sim. Survive the wrecking ball and reach 14 m.</p>
-  <p id="hintText">Click to place - R rotates - Del removes last part</p>
+
+<div id="tools" class="panel">
+  <span class="eyebrow">Build parts</span>
+  <button class="tool active" data-part="woodBeam"><span class="num">1</span> WOOD BEAM</button>
+  <button class="tool" data-part="steelGirder"><span class="num">2</span> STEEL GIRDER</button>
+  <button class="tool" data-part="stoneBlock"><span class="num">3</span> STONE BLOCK</button>
+  <button class="tool" data-part="wheel"><span class="num">4</span> WHEEL</button>
+  <button class="tool" data-part="springPlate"><span class="num">5</span> SPRING PLATE</button>
+  <button class="tool" data-part="liftBalloon"><span class="num">6</span> LIFT BALLOON</button>
+  <button class="tool" data-part="bomb"><span class="num">7</span> BOMB</button>
+  <div class="actions">
+    <button id="runBtn" type="button">RUN</button>
+    <button id="resetBtn" type="button">RESET</button>
+  </div>
 </div>
-<p id="status" role="status" aria-live="polite"></p>
-<script src="./vendor/matter.min.js"></script>
-<script type="module" src="./src/main.js"></script>
+
+<div id="challenge" class="panel">
+  <span class="eyebrow">Challenge</span>
+  <h2>REACH 14 METRES</h2>
+  <p>Build a tower. Run the sim. Survive the wrecking ball and reach 14 m.</p>
+  <div class="hint">
+    <b>CLICK</b> place part &nbsp; <b>R</b> rotate<br>
+    <b>1-7</b> select &nbsp; <b>DEL</b> undo last<br>
+    <b>RUN</b> release the wrecking ball
+  </div>
+</div>
+
+<div id="hud" class="panel">
+  <div class="readout"><div class="k">HEIGHT</div><div class="v"><span id="heightV">0.0</span> <small>m</small></div></div>
+  <div class="readout"><div class="k">INTEGRITY</div><div class="v"><span id="integrityV">100</span> <small>%</small></div></div>
+  <div class="readout"><div class="k">IMPACT</div><div class="v"><span id="impactV">0</span> <small>kn</small></div></div>
+  <div class="readout"><div class="k">PARTS</div><div class="v"><span id="partsV">0</span></div></div>
+</div>
+
+<script src="vendor/matter.min.js"></script>
+<script type="module" src="src/main.js"></script>
 </body>
 </html>

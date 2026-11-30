@@ -1,74 +1,80 @@
-// Boot and input: ?shot= renders a deterministic frame; otherwise the game plays interactively.
-import { W, H, ORDER, PARTS } from './config.js';
-import { newWorld, stepWorld, startRun, placePart } from './world.js';
+import { W, H, ORDER } from './config.js';
+import { newWorld, placePart, startRun, stepWorld } from './engine.js';
 import { draw } from './render.js';
-import { stageShot, SHOTS } from './shots.js';
+import { stageShot, SHOTS } from './scenes.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 canvas.width = W;
 canvas.height = H;
+
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
-let state;
-let selected = 'wood';
-let angle = 0;
-let mouse = { x: W / 2, y: 300 };
-let last = performance.now();
 
-function pointOf(e) {
-  const r = canvas.getBoundingClientRect();
-  return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
-}
-
-function ghost() {
-  if (state.running) return;
-  const s = PARTS[selected];
-  ctx.save();
-  ctx.globalAlpha = 0.55;
-  ctx.strokeStyle = '#4de2d0';
-  ctx.lineWidth = 3;
-  ctx.translate(mouse.x, mouse.y);
-  ctx.rotate(angle);
-  if (s.shape === 'circle') {
-    ctx.beginPath(); ctx.arc(0, 0, s.r, 0, Math.PI * 2); ctx.stroke();
-  } else {
-    ctx.strokeRect(-s.w / 2, -s.h / 2, s.w, s.h);
-  }
-  ctx.restore();
-}
-
-if (shot) {
-  state = stageShot(shot);
-  draw(state, ctx, (SHOTS[shot] || SHOTS.build).label);
+if (shot && SHOTS[shot]) {
+  const state = stageShot(shot);
+  draw(state, ctx, SHOTS[shot].label);
   window.__ready = true;
 } else {
-  state = newWorld('free');
-  canvas.addEventListener('mousemove', function (e) { mouse = pointOf(e); });
-  canvas.addEventListener('click', function (e) {
-    const p = pointOf(e);
-    placePart(state, selected, p.x, p.y, angle);
+  const { World } = window.Matter;
+  const state = newWorld('freeplay', 20261129);
+  let selected = ORDER[0];
+
+  const tools = Array.from(document.querySelectorAll('.tool'));
+  function selectPart(type) {
+    selected = type;
+    for (const btn of tools) btn.classList.toggle('active', btn.dataset.part === type);
+    if (state.ghost) state.ghost.type = type;
+  }
+
+  for (const btn of tools) {
+    btn.addEventListener('click', () => selectPart(btn.dataset.part));
+  }
+
+  function toWorld(ev) {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: (ev.clientX - r.left) * (W / r.width),
+      y: (ev.clientY - r.top) * (H / r.height)
+    };
+  }
+
+  canvas.addEventListener('mousemove', (ev) => {
+    if (state.running) return;
+    const p = toWorld(ev);
+    state.ghost = { x: p.x, y: p.y, angle: state.buildAngle, type: selected };
   });
-  document.querySelectorAll('.tool').forEach(function (btn) {
-    btn.addEventListener('click', function () { selected = btn.dataset.part; });
+
+  canvas.addEventListener('mouseleave', () => { state.ghost = null; });
+
+  canvas.addEventListener('click', (ev) => {
+    if (state.running) return;
+    const p = toWorld(ev);
+    placePart(state, selected, p.x, p.y, state.buildAngle);
   });
-  document.getElementById('runBtn').addEventListener('click', function () { startRun(state); });
-  document.getElementById('resetBtn').addEventListener('click', function () { location.reload(); });
-  window.addEventListener('keydown', function (e) {
-    if (e.key >= '1' && e.key <= '7') selected = ORDER[Number(e.key) - 1];
-    if (e.key === 'r' || e.key === 'R') angle = (angle + Math.PI / 8) % (Math.PI * 2);
-    if (e.key === 'Delete' || e.key === 'Backspace') {
-      const b = state.parts.pop();
-      if (b) window.Matter.Composite.remove(state.engine.world, b);
+
+  window.addEventListener('keydown', (ev) => {
+    const key = ev.key.toLowerCase();
+    if (key >= '1' && key <= '7') {
+      selectPart(ORDER[Number(key) - 1]);
+    } else if (key === 'r') {
+      state.buildAngle += Math.PI / 8;
+      if (state.ghost) state.ghost.angle = state.buildAngle;
+    } else if (key === 'delete' || key === 'backspace') {
+      ev.preventDefault();
+      const last = state.parts.pop();
+      if (last) World.remove(state.world, last);
     }
-    if (e.key === ' ' || e.key === 'Enter') startRun(state);
   });
-  function frame(now) {
-    const dt = Math.min(50, now - last);
-    last = now;
-    if (state.running) stepWorld(state, Math.max(1, Math.round(dt / (1000 / 60))));
-    draw(state, ctx, null);
-    ghost();
+
+  document.getElementById('runBtn').addEventListener('click', () => {
+    if (!state.running) startRun(state);
+  });
+  document.getElementById('resetBtn').addEventListener('click', () => location.reload());
+
+  function frame() {
+    if (state.running) stepWorld(state, 1);
+    draw(state, ctx, state.running ? 'SIMULATION RUNNING' : 'BUILD MODE');
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -1,22 +1,54 @@
-// Central tuning: world size, palette, seeded randomness and the part catalogue.
-export const W = 1280, H = 720;
+export const W = 1280;
+export const H = 720;
 export const GROUND = 640;
-export const PLATFORM = { x: 250, y: 566, w: 360, h: 20 };
 export const DT = 1000 / 60;
-// Fixed 60 Hz stepping keeps every screenshot deterministic and every collapse fair.
+export const PX_PER_METER = 12;
+
+// Centre-based: the top face of the platform sits exactly on GROUND.
+export const PLATFORM = { x: 330, y: 656, w: 420, h: 32 };
 
 export function makeRng(seed) {
   let s = seed >>> 0;
-  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  return function () {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 export const PARTS = {
-  wood:    { label: 'WOOD BEAM',    shape: 'rect',   w: 150, h: 16, density: 0.0014, fill: '#b9824a', edge: '#7a4f26' },
-  steel:   { label: 'STEEL GIRDER', shape: 'rect',   w: 176, h: 14, density: 0.0042, fill: '#8da7bb', edge: '#4b647a' },
-  stone:   { label: 'STONE BLOCK',  shape: 'rect',   w: 62,  h: 62, density: 0.0060, fill: '#9a9d92', edge: '#666a61' },
-  wheel:   { label: 'WHEEL',        shape: 'circle', r: 27,         density: 0.0026, fill: '#333a46', edge: '#161b23' },
-  spring:  { label: 'SPRING PLATE', shape: 'rect',   w: 84,  h: 12, density: 0.0020, fill: '#d9b23c', edge: '#8d6d13' },
-  balloon: { label: 'LIFT BALLOON', shape: 'circle', r: 26,         density: 0.0004, fill: '#e46b8a', edge: '#9c3654' },
-  bomb:    { label: 'BOMB',         shape: 'circle', r: 19,         density: 0.0030, fill: '#d5523f', edge: '#7c271c' },
+  woodBeam: {
+    label: 'WOOD BEAM', shape: 'rect', size: { w: 160, h: 20 },
+    density: 0.0016, fill: '#b9793f', edge: '#f4c88d', detail: 'wood'
+  },
+  steelGirder: {
+    label: 'STEEL GIRDER', shape: 'rect', size: { w: 180, h: 16 },
+    density: 0.0030, fill: '#5f7c96', edge: '#c4ddf5', detail: 'steel'
+  },
+  stoneBlock: {
+    label: 'STONE BLOCK', shape: 'rect', size: { w: 56, h: 56 },
+    density: 0.0028, fill: '#7c8794', edge: '#cfdae6', detail: 'stone'
+  },
+  wheel: {
+    label: 'WHEEL', shape: 'circle', size: { r: 32 },
+    density: 0.0020, fill: '#2c3440', edge: '#9bb0c9', detail: 'wheel'
+  },
+  springPlate: {
+    label: 'SPRING PLATE', shape: 'rect', size: { w: 96, h: 14 },
+    density: 0.0022, fill: '#c9972f', edge: '#ffe28a', detail: 'spring'
+  },
+  liftBalloon: {
+    label: 'LIFT BALLOON', shape: 'circle', size: { r: 38 },
+    density: 0.0006, fill: '#e06fa8', edge: '#ffd4ec', detail: 'balloon'
+  },
+  bomb: {
+    label: 'BOMB', shape: 'circle', size: { r: 22 },
+    density: 0.0040, fill: '#c0392b', edge: '#ff9b8f', detail: 'bomb'
+  }
 };
-export const ORDER = ['wood','steel','stone','wheel','spring','balloon','bomb'];
+
+export const ORDER = [
+  'woodBeam', 'steelGirder', 'stoneBlock', 'wheel',
+  'springPlate', 'liftBalloon', 'bomb'
+];
